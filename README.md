@@ -36,3 +36,11 @@ curl -X DELETE http://127.0.0.1:5000/recipes/1
 
 `is_public` is stored on every recipe but nothing enforces it yet - by the end
 of Unit 3, private recipes will only be visible to their owners.
+
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+python3 init_db.py
+python3 app.py
+git remote set-url origin <https://github.com/theoneandonlykiarrica/recipe-box-api.git>
+git remote -v# recipe-box-api
