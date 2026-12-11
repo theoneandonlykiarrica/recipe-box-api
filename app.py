@@ -141,5 +141,41 @@ def debug_hash():
         "wrong": verify_password(sample_hash, "wrongpass"),
     }
 
+
+@app.route("/register", methods=["POST"])
+def register():
+    data = request.get_json()
+
+    username = data.get("username") if data else None
+    email = data.get("email") if data else None
+    password = data.get("password") if data else None
+
+    # Basic required-field check
+    if not username or not email or not password:
+        return jsonify({"error": "username, email, and password are required"}), 400
+
+    db = get_db()
+    password_hash = hash_password(password)
+
+    try:
+        db.execute(
+            "INSERT INTO users (username, email, password_hash) VALUES (?, ?, ?)",
+            (username, email, password_hash),
+        )
+        db.commit()
+    except sqlite3.IntegrityError:
+        return jsonify({"error": "username or email already exists"}), 409
+
+    return (
+        jsonify(
+            {
+                "username": username,
+                "email": email,
+                # no password, no password_hash in response
+            }
+        ),
+        201,
+    )
+
 if __name__ == "__main__":
     app.run(debug=True)
