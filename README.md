@@ -48,3 +48,12 @@ git remote -v# recipe-box-api
 git add README.md
 git commit -m "Update README notes"
 git push
+
+git status
+git add .
+git commit -m "Add login endpoint with credential verification"
+git push
+
+curl -i -X POST http://localhost:5000/login \
+  -H "Content-Type: application/json" \
+  -d '{"username": "chef1", "password": "s3cret"}'
