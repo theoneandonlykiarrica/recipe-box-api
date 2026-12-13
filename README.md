@@ -51,9 +51,18 @@ git push
 
 git status
 git add .
-git commit -m "Add login endpoint with credential verification"
+git commit -m "Add and verify user registration and login with hashed passwords"
 git push
+
+call api 
 
 curl -i -X POST http://localhost:5000/login \
   -H "Content-Type: application/json" \
-  -d '{"username": "chef1", "password": "s3cret"}'
+  -d '{"username": "Kiarrica95", "password": "password123"}'
+
+
+sqlite3 recipes.db
+.tables
+PRAGMA table_info(users);
+SELECT id, username, email, password_hash FROM users;
+.exit
