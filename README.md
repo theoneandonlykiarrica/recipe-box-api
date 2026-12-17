@@ -56,13 +56,18 @@ git push
 
 call api 
 
-curl -i -X POST http://localhost:5000/login \
+curl -i -X POST http://127.0.0.1:5000/register \
   -H "Content-Type: application/json" \
-  -d '{"username": "Kiarrica95", "password": "password123"}'
+  -d '{"email": "kiarrica2017@gmail.com", "username": "Kiarrica24", "password": "password123"}'
 
-
+curl -i -X POST http://127.0.0.1:5000/login \
+  -H "Content-Type: application/json" \
+  -d '{"username": "Kiarrica24", "password": "password123"}'
+  
 sqlite3 recipes.db
 .tables
 PRAGMA table_info(users);
 SELECT id, username, email, password_hash FROM users;
 .exit
+
+/Library/Frameworks/Python.framework/Versions/3.11/bin/python3 app.py

@@ -8,7 +8,13 @@ That is the point: you will add both, lesson by lesson, in Units 2 and 3.
 import sqlite3
 from werkzeug.security import generate_password_hash, check_password_hash
 from flask import Flask, g, jsonify, request
+import jwt
+from dotenv import load_dotenv
+import os
 
+load_dotenv()
+JWT_SECRET = os.getenv("JWT_SECRET")
+print("Loaded JWT_SECRET at startup:", repr(JWT_SECRET))
 DATABASE = "recipes.db"
 
 app = Flask(__name__)
@@ -176,6 +182,7 @@ def register():
         ),
         201,
     )
+from datetime import datetime, timedelta, timezone
 @app.route("/login", methods=["POST"])
 def login():
     data = request.get_json()
@@ -196,10 +203,20 @@ def login():
         return jsonify({"error": "invalid login credentials"}), 401
 
     else:
+        user_id = row["id"]
+
+        payload = {
+            "sub": str(user_id),
+            "exp": datetime.now(timezone.utc) + timedelta(hours=1),
+        }
+        print("JWT_SECRET is:", repr(JWT_SECRET))
+        token = jwt.encode(payload, JWT_SECRET, algorithm="HS256")
+
         return jsonify({
-    "id": row["id"],
-    "username": row["username"]
-}), 200
+            "id": user_id,
+            "username": row["username"],
+            "token": token,
+        }), 200
         
 if __name__ == "__main__":
     app.run(debug=True)
