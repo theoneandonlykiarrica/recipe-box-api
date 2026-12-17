@@ -63,7 +63,7 @@ curl -i -X POST http://127.0.0.1:5000/register \
 curl -i -X POST http://127.0.0.1:5000/login \
   -H "Content-Type: application/json" \
   -d '{"username": "Kiarrica24", "password": "password123"}'
-  
+
 sqlite3 recipes.db
 .tables
 PRAGMA table_info(users);
@@ -71,3 +71,23 @@ SELECT id, username, email, password_hash FROM users;
 .exit
 
 /Library/Frameworks/Python.framework/Versions/3.11/bin/python3 app.py
+
+
+# No token – should be 401
+curl -i -X POST http://127.0.0.1:5000/recipes \
+  -H "Content-Type: application/json" \
+  -d '{"title":"T1","ingredients":"I1"}'
+
+  # 1) PATCH without token → 401
+curl -i -X PATCH http://127.0.0.1:5000/recipes/3 \
+  -H "Content-Type: application/json" \
+  -d '{"title":"Updated"}'
+
+# 2) DELETE without token → 401
+curl -i -X DELETE http://127.0.0.1:5000/recipes/3
+
+# 3) PATCH with token → should hit your normal logic
+curl -i -X PATCH http://127.0.0.1:5000/recipes/3 \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0IiwiZXhwIjoxNzk3NTQ2MDI0fQ.433WfkZtUIjgI3UtbBLJy22nNowECgRMkNTDUeSUzV4" \
+  -d '{"title":"Updated"}'
