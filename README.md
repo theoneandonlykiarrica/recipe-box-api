@@ -17,11 +17,11 @@ Requires Python 3.10+ and Flask (`pip install -r requirements.txt`).
 ## Try it
 
 ```
-curl http://127.0.0.1:5000/recipes
-curl http://127.0.0.1:5000/recipes/1
-curl -X POST http://127.0.0.1:5000/recipes -H "Content-Type: application/json" \
+curl http://127.0.0.1:5001/recipes
+curl http://127.0.0.1:5001/recipes/1
+curl -X POST http://127.0.0.1:5001/recipes -H "Content-Type: application/json" \
      -d '{"title": "Toast", "ingredients": "bread"}'
-curl -X DELETE http://127.0.0.1:5000/recipes/1
+curl -X DELETE http://127.0.0.1:5001/recipes/1
 ```
 
 ## Endpoints
@@ -43,12 +43,17 @@ source venv/bin/activate
 pip install -r requirements.txt
 python3 init_db.py
 python3 app.py
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+python3 app.py
+
 git remote set-url origin <https://github.com/theoneandonlykiarrica/recipe-box-api.git>
 git remote -v# recipe-box-api
 git add README.md
 git commit -m "Update README notes"
 git push
-
+python3 app.py
 git status
 git add .
 git commit -m "Add and verify user registration and login with hashed passwords"
@@ -56,13 +61,13 @@ git push
 
 call api 
 
-curl -i -X POST http://127.0.0.1:5000/register \
+curl -i -X POST http://127.0.0.1:5001/register \
   -H "Content-Type: application/json" \
-  -d '{"email": "kiarrica2017@gmail.com", "username": "Kiarrica24", "password": "password123"}'
+  -d '{"email": "kiarrica2018@gmail.com", "username": "Kiarrica2024", "password": "password1234"}'
 
-curl -i -X POST http://127.0.0.1:5000/login \
+curl -i -X POST http://127.0.0.1:5001/login \
   -H "Content-Type: application/json" \
-  -d '{"username": "Kiarrica24", "password": "password123"}'
+  -d '{"username": "Kiarrica2024", "password": "password1234"}'
 
 sqlite3 recipes.db
 .tables
@@ -74,20 +79,58 @@ SELECT id, username, email, password_hash FROM users;
 
 
 # No token – should be 401
-curl -i -X POST http://127.0.0.1:5000/recipes \
+curl -i -X POST http://127.0.0.1:5001/recipes \
   -H "Content-Type: application/json" \
   -d '{"title":"T1","ingredients":"I1"}'
 
   # 1) PATCH without token → 401
-curl -i -X PATCH http://127.0.0.1:5000/recipes/3 \
+curl -i -X PATCH http://127.0.0.1:5001/recipes/3 \
   -H "Content-Type: application/json" \
   -d '{"title":"Updated"}'
 
 # 2) DELETE without token → 401
-curl -i -X DELETE http://127.0.0.1:5000/recipes/3
+curl -i -X DELETE http://127.0.0.1:5001/recipes/3
 
 # 3) PATCH with token → should hit your normal logic
-curl -i -X PATCH http://127.0.0.1:5000/recipes/3 \
+curl -i -X PATCH http://127.0.0.1:5001/recipes/3 \
   -H "Content-Type: application/json" \
-  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0IiwiZXhwIjoxNzk3NTQ2MDI0fQ.433WfkZtUIjgI3UtbBLJy22nNowECgRMkNTDUeSUzV4" \
-  -d '{"title":"Updated"}'
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI1IiwiZXhwIjoxNzk3NzM4MjcwfQ.-s3VN5hSbT8RVCphm3bVJ_RynwHzugUnSGsQerUsUUU" \
+  -d '{"title":"Marry Me Chicken"}'
+
+
+
+  python -m pip install dotenv
+
+  TOKEN_A="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0IiwiZXhwIjoxNzk3NzQ0MzA0fQ.nykmCyIgWPqCB8cBfvhEP7YxrE_yVxiT67ktCqTJgUk"
+
+TOKEN_B="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI1IiwiZXhwIjoxNzk3NzQ0MzU3fQ.dPAc7AKNtrXCnyUHIYgcbwMOp6B32YhoI6RA7VlUgxQ"
+
+curl -i -X POST http://127.0.0.1:5001/recipes \
+-H "Content-Type: application/json" \
+-H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI1IiwiZXhwIjoxNzk3NzQ5MTA0fQ.EXAPCFLCZx1SRa_aAlPAUWk1vveMkQr7Uz19tS7a-zY" \
+-d '{
+  "title": "Test Recipe",
+  "ingredients": "Rice, chicken",
+  "instructions": "Cook thoroughly",
+  "is_public": true
+}'
+
+
+curl -i -X DELETE http://127.0.0.1:5001/recipes/4 \
+-H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI1IiwiZXhwIjoxNzk3NzQ0MzU3fQ.dPAc7AKNtrXCnyUHIYgcbwMOp6B32YhoI6RA7VlUgxQ"
+
+curl -i -X DELETE http://127.0.0.1:5001/recipes/4 \
+-H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0IiwiZXhwIjoxNzk3NzQ0MzA0fQ.nykmCyIgWPqCB8cBfvhEP7YxrE_yVxiT67ktCqTJgUk"
+
+SELECT * FROM recipes WHERE id = 5;
+
+curl -i -X PATCH \
+  http://127.0.0.1:5001/recipes/4 \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI1IiwiZXhwIjoxNzk3NzQ5MTA0fQ.EXAPCFLCZx1SRa_aAlPAUWk1vveMkQr7Uz19tS7a-zY" \
+  -H "Content-Type: application/json" \
+  -d '{"title":"Updated Recipe"}'
+
+  curl -i -X PATCH http://127.0.0.1:5001/recipes/ \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI1IiwiZXhwIjoxNzk3NzQ5MTA0fQ.EXAPCFLCZx1SRa_aAlPAUWk1vveMkQr7Uz19tS7a-zY" \
+  -H "Content-Type: application/json" \
+  -d '{"title": "Owner Updated Recipe"}'

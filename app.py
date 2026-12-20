@@ -5,12 +5,14 @@ and it trusts everyone. There is no authentication and no authorization yet.
 That is the point: you will add both, lesson by lesson, in Units 2 and 3.
 """
 
+import os
 import sqlite3
-from werkzeug.security import generate_password_hash, check_password_hash
-from flask import Flask, g, jsonify, request
+from datetime import datetime, timedelta, timezone
+
 import jwt
 from dotenv import load_dotenv
-import os
+from flask import Flask, g, jsonify, request
+from werkzeug.security import check_password_hash, generate_password_hash
 
 load_dotenv()
 JWT_SECRET = os.getenv("JWT_SECRET")
@@ -19,11 +21,15 @@ DATABASE = "recipes.db"
 
 app = Flask(__name__)
 
+
 def hash_password(plain_password: str) -> str:
     return generate_password_hash(plain_password)
 
+
 def verify_password(stored_hash: str, candidate_password: str) -> bool:
     return check_password_hash(stored_hash, candidate_password)
+
+
 def get_db():
     if "db" not in g:
         g.db = sqlite3.connect(DATABASE)
@@ -80,35 +86,36 @@ def create_recipe():
 
     try:
         payload = jwt.decode(token, JWT_SECRET, algorithms=["HS256"])
+    except jwt.ExpiredSignatureError:
+        return jsonify({"error": "token has expired, please log in again"}), 401
     except jwt.InvalidTokenError:
-        return jsonify({"error": "invalid or expired token"}), 401
+        return jsonify({"error": "invalid token"}), 401
 
     user_id = payload.get("sub")
     # (we'll just keep user_id around for now)
 
     data = request.get_json(silent=True)
-    
-
-
-
-    data = request.get_json(silent=True)
     if not data or not data.get("title") or not data.get("ingredients"):
         return jsonify({"error": "title and ingredients are required"}), 400
+
     db = get_db()
     try:
         cur = db.execute(
-            "INSERT INTO recipes (title, ingredients, instructions, is_public)"
-            " VALUES (?, ?, ?, ?)",
+            "INSERT INTO recipes (title, ingredients, instructions, is_public, user_id)"
+            " VALUES (?, ?, ?, ?, ?)",
             (
                 data["title"],
                 data["ingredients"],
                 data.get("instructions", ""),
                 1 if data.get("is_public", True) else 0,
+                user_id,
             ),
         )
+
         db.commit()
     except sqlite3.IntegrityError:
         return jsonify({"error": "a recipe with that title already exists"}), 409
+
     row = db.execute(
         "SELECT * FROM recipes WHERE id = ?", (cur.lastrowid,)
     ).fetchone()
@@ -118,50 +125,116 @@ def create_recipe():
 @app.patch("/recipes/<int:recipe_id>")
 def update_recipe(recipe_id):
     auth_header = request.headers.get("Authorization", "")
+
     if not auth_header.startswith("Bearer "):
-        return jsonify({"error": "missing or invalid Authorization header"}), 401
+        return jsonify({
+            "error": "missing or invalid Authorization header"
+        }), 401
 
     token = auth_header.split(" ", 1)[1]
 
+    # 1. Authenticate the user
     try:
-        payload = jwt.decode(token, JWT_SECRET, algorithms=["HS256"])
+        payload = jwt.decode(
+            token, JWT_SECRET, algorithms=["HS256"]
+        )
+    except jwt.ExpiredSignatureError:
+        return jsonify({
+            "error": "token has expired, please log in again"
+        }), 401
     except jwt.InvalidTokenError:
-        return jsonify({"error": "invalid or expired token"}), 401
+        return jsonify({"error": "invalid token"}), 401
 
-    user_id = payload.get("sub")
+    # 2. Validate the user ID
+    try:
+        user_id = int(payload["sub"])
+
+        if user_id <= 0:
+            raise ValueError
+
+    except (KeyError, TypeError, ValueError):
+        return jsonify({"error": "invalid token subject"}), 401
+
+    db = get_db()
+
+    # 3. Check recipe existence and ownership
+    recipe = db.execute(
+        "SELECT * FROM recipes WHERE id = ?",
+        (recipe_id,),
+    ).fetchone()
+
+    if recipe is None:
+        return jsonify({"error": "recipe not found"}), 404
+
+    if recipe["user_id"] != user_id:
+        return jsonify({"error": "forbidden"}), 403
+
+    # 4. Validate the request body
     data = request.get_json(silent=True)
-    if not data:
-        return jsonify({"error": "a JSON body is required"}), 400
+
+    if not isinstance(data, dict) or not data:
+        return jsonify({
+            "error": "a JSON object is required"
+        }), 400
+
+    # 5. Build partial updates
     fields, values = [], []
+
     for column in ("title", "ingredients", "instructions"):
         if column in data:
+            if not isinstance(data[column], str):
+                return jsonify({
+                    "error": f"{column} must be a string"
+                }), 400
+
             fields.append(f"{column} = ?")
             values.append(data[column])
+
     if "is_public" in data:
+        if not isinstance(data["is_public"], bool):
+            return jsonify({
+                "error": "is_public must be a boolean"
+            }), 400
+
         fields.append("is_public = ?")
-        values.append(1 if data["is_public"] else 0)
+        values.append(int(data["is_public"]))
+
     if not fields:
         return jsonify({"error": "nothing to update"}), 400
-    values.append(recipe_id)
-    db = get_db()
+
+    # 6. Constrain the update by recipe ID and owner
+    values.extend([recipe_id, user_id])
+
     try:
         cur = db.execute(
-            f"UPDATE recipes SET {', '.join(fields)} WHERE id = ?", values
+            f"UPDATE recipes SET {', '.join(fields)} "
+            "WHERE id = ? AND user_id = ?",
+            values,
         )
+
+        if cur.rowcount == 0:
+            db.rollback()
+            return jsonify({"error": "recipe not found"}), 404
+
+        row = db.execute(
+            "SELECT * FROM recipes WHERE id = ? AND user_id = ?",
+            (recipe_id, user_id),
+        ).fetchone()
+
         db.commit()
+
     except sqlite3.IntegrityError:
-        return jsonify({"error": "a recipe with that title already exists"}), 409
-    if cur.rowcount == 0:
-        return jsonify({"error": "recipe not found"}), 404
-    row = db.execute(
-        "SELECT * FROM recipes WHERE id = ?", (recipe_id,)
-    ).fetchone()
-    return jsonify(recipe_to_dict(row))
+        db.rollback()
+        return jsonify({
+            "error": "recipe conflicts with a database constraint"
+        }), 409
 
-
+    # 7. Return the updated recipe
+    return jsonify(recipe_to_dict(row)), 200
 @app.delete("/recipes/<int:recipe_id>")
 def delete_recipe(recipe_id):
     auth_header = request.headers.get("Authorization", "")
+
     if not auth_header.startswith("Bearer "):
         return jsonify({"error": "missing or invalid Authorization header"}), 401
 
@@ -172,13 +245,32 @@ def delete_recipe(recipe_id):
     except jwt.InvalidTokenError:
         return jsonify({"error": "invalid or expired token"}), 401
 
-    user_id = payload.get("sub")
+    user_id = int(payload.get("sub"))
     db = get_db()
-    cur = db.execute("DELETE FROM recipes WHERE id = ?", (recipe_id,))
+
+    recipe = db.execute(
+        "SELECT * FROM recipes WHERE id = ?",
+        (recipe_id,),
+    ).fetchone()
+
+    if recipe is None:
+        return jsonify({"error": "recipe not found"}), 404
+
+    if recipe["user_id"] != user_id:
+        return jsonify({"error": "forbidden"}), 403
+
+    cur = db.execute(
+        "DELETE FROM recipes WHERE id = ? AND user_id = ?",
+        (recipe_id, user_id),
+    )
+
     db.commit()
+
     if cur.rowcount == 0:
         return jsonify({"error": "recipe not found"}), 404
+
     return "", 204
+
 
 @app.route("/debug-hash")
 def debug_hash():
@@ -225,7 +317,8 @@ def register():
         ),
         201,
     )
-from datetime import datetime, timedelta, timezone
+
+
 @app.route("/login", methods=["POST"])
 def login():
     data = request.get_json()
@@ -260,6 +353,7 @@ def login():
             "username": row["username"],
             "token": token,
         }), 200
-        
+
+
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=True, port=5001)
