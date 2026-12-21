@@ -8,7 +8,7 @@ That is the point: you will add both, lesson by lesson, in Units 2 and 3.
 import os
 import sqlite3
 from datetime import datetime, timedelta, timezone
-
+from functools import wraps
 import jwt
 from dotenv import load_dotenv
 from flask import Flask, g, jsonify, request
@@ -22,6 +22,40 @@ DATABASE = "recipes.db"
 app = Flask(__name__)
 
 
+
+def require_auth(f):
+    @wraps(f)
+    def wrapper(*args, **kwargs):
+        auth_header = request.headers.get("Authorization", "")
+
+        if not auth_header.startswith("Bearer "):
+            return jsonify({
+                "error": "missing or invalid Authorization header"
+            }), 401
+
+        token = auth_header.split(" ", 1)[1]
+
+        try:
+            payload = jwt.decode(token, JWT_SECRET, algorithms=["HS256"])
+        except jwt.ExpiredSignatureError:
+            return jsonify({
+                "error": "token has expired, please log in again"
+            }), 401
+        except jwt.InvalidTokenError:
+            return jsonify({"error": "invalid token"}), 401
+
+        try:
+            user_id = int(payload["sub"])
+            if user_id <= 0:
+                raise ValueError
+        except (KeyError, TypeError, ValueError):
+            return jsonify({"error": "invalid token subject"}), 401
+
+        g.user_id = user_id
+        g.role = payload.get("role", "user")
+
+        return f(*args, **kwargs)
+    return wrapper
 def hash_password(plain_password: str) -> str:
     return generate_password_hash(plain_password)
 
@@ -77,22 +111,10 @@ def get_recipe(recipe_id):
 
 
 @app.post("/recipes")
+@require_auth
 def create_recipe():
-    auth_header = request.headers.get("Authorization", "")
-    if not auth_header.startswith("Bearer "):
-        return jsonify({"error": "missing or invalid Authorization header"}), 401
-
-    token = auth_header.split(" ", 1)[1]
-
-    try:
-        payload = jwt.decode(token, JWT_SECRET, algorithms=["HS256"])
-    except jwt.ExpiredSignatureError:
-        return jsonify({"error": "token has expired, please log in again"}), 401
-    except jwt.InvalidTokenError:
-        return jsonify({"error": "invalid token"}), 401
-
-    user_id = payload.get("sub")
-    # (we'll just keep user_id around for now)
+    # auth is already done, and we have:
+    user_id = g.user_id
 
     data = request.get_json(silent=True)
     if not data or not data.get("title") or not data.get("ingredients"):
@@ -111,7 +133,6 @@ def create_recipe():
                 user_id,
             ),
         )
-
         db.commit()
     except sqlite3.IntegrityError:
         return jsonify({"error": "a recipe with that title already exists"}), 409
@@ -121,41 +142,9 @@ def create_recipe():
     ).fetchone()
     return jsonify(recipe_to_dict(row)), 201
 
-
 @app.patch("/recipes/<int:recipe_id>")
+@require_auth
 def update_recipe(recipe_id):
-    auth_header = request.headers.get("Authorization", "")
-
-    if not auth_header.startswith("Bearer "):
-        return jsonify({
-            "error": "missing or invalid Authorization header"
-        }), 401
-
-    token = auth_header.split(" ", 1)[1]
-
-    # 1. Authenticate the user
-    try:
-        payload = jwt.decode(
-            token, JWT_SECRET, algorithms=["HS256"]
-        )
-    except jwt.ExpiredSignatureError:
-        return jsonify({
-            "error": "token has expired, please log in again"
-        }), 401
-    except jwt.InvalidTokenError:
-        return jsonify({"error": "invalid token"}), 401
-
-    # 2. Validate the user ID
-    try:
-        user_id = int(payload["sub"])
-        if user_id <= 0:
-            raise ValueError
-    except (KeyError, TypeError, ValueError):
-        return jsonify({"error": "invalid token subject"}), 401
-
-    # 2b. Get role from the verified token
-    role = payload.get("role", "user")
-
     db = get_db()
 
     # 3. Check recipe existence and ownership
@@ -167,6 +156,9 @@ def update_recipe(recipe_id):
     if recipe is None:
         return jsonify({"error": "recipe not found"}), 404
 
+    user_id = g.user_id
+    role = g.role
+
     is_owner = (recipe["user_id"] == user_id)
     is_admin = (role == "admin")
 
@@ -177,9 +169,7 @@ def update_recipe(recipe_id):
     data = request.get_json(silent=True)
 
     if not isinstance(data, dict) or not data:
-        return jsonify({
-            "error": "a JSON object is required"
-        }), 400
+        return jsonify({"error": "a JSON object is required"}), 400
 
     # 5. Build partial updates
     fields, values = [], []
@@ -233,37 +223,10 @@ def update_recipe(recipe_id):
             "error": "recipe conflicts with a database constraint"
         }), 409
 
-    # 7. Return the updated recipe
     return jsonify(recipe_to_dict(row)), 200
-
-
 @app.delete("/recipes/<int:recipe_id>")
+@require_auth
 def delete_recipe(recipe_id):
-    auth_header = request.headers.get("Authorization", "")
-
-    if not auth_header.startswith("Bearer "):
-        return jsonify({"error": "missing or invalid Authorization header"}), 401
-
-    token = auth_header.split(" ", 1)[1]
-
-    try:
-        payload = jwt.decode(token, JWT_SECRET, algorithms=["HS256"])
-    except jwt.ExpiredSignatureError:
-        return jsonify({
-            "error": "token has expired, please log in again"
-        }), 401
-    except jwt.InvalidTokenError:
-        return jsonify({"error": "invalid token"}), 401
-
-    try:
-        user_id = int(payload["sub"])
-        if user_id <= 0:
-            raise ValueError
-    except (KeyError, TypeError, ValueError):
-        return jsonify({"error": "invalid token subject"}), 401
-
-    role = payload.get("role", "user")
-
     db = get_db()
 
     recipe = db.execute(
@@ -274,18 +237,19 @@ def delete_recipe(recipe_id):
     if recipe is None:
         return jsonify({"error": "recipe not found"}), 404
 
+    user_id = g.user_id
+    role = g.role
+
     is_owner = (recipe["user_id"] == user_id)
     is_admin = (role == "admin")
 
     if not (is_owner or is_admin):
         return jsonify({"error": "forbidden"}), 403
 
-    # Admins can delete any recipe, so constrain only by recipe_id
     cur = db.execute(
         "DELETE FROM recipes WHERE id = ?",
         (recipe_id,),
     )
-
     db.commit()
 
     if cur.rowcount == 0:
