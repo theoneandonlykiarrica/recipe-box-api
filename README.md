@@ -63,11 +63,11 @@ call api
 
 curl -i -X POST http://127.0.0.1:5001/register \
   -H "Content-Type: application/json" \
-  -d '{"email": "kiarrica2018@gmail.com", "username": "Kiarrica2024", "password": "password1234"}'
+  -d '{"email": "kiarrica2018@gmail.com", "username": "Kiarrica24", "password": "password123"}'
 
 curl -i -X POST http://127.0.0.1:5001/login \
   -H "Content-Type: application/json" \
-  -d '{"username": "Kiarrica2024", "password": "password1234"}'
+  -d '{"username": "Kiarrica24", "password": "password123"}'
 
 sqlite3 recipes.db
 .tables
@@ -107,9 +107,9 @@ TOKEN_B="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI1IiwiZXhwIjoxNzk3NzQ0Mz
 
 curl -i -X POST http://127.0.0.1:5001/recipes \
 -H "Content-Type: application/json" \
--H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI1IiwiZXhwIjoxNzk3NzQ5MTA0fQ.EXAPCFLCZx1SRa_aAlPAUWk1vveMkQr7Uz19tS7a-zY" \
+-H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0IiwiZXhwIjoxNzk3ODIyOTQ2LCJyb2xlIjoidXNlciJ9.YAdd_Q85eLC43CxA85vMDubLa8u0pAUz9fQWU5VUInA" \
 -d '{
-  "title": "Test Recipe",
+  "title": "Test 2Recipe",
   "ingredients": "Rice, chicken",
   "instructions": "Cook thoroughly",
   "is_public": true
@@ -134,3 +134,26 @@ curl -i -X PATCH \
   -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI1IiwiZXhwIjoxNzk3NzQ5MTA0fQ.EXAPCFLCZx1SRa_aAlPAUWk1vveMkQr7Uz19tS7a-zY" \
   -H "Content-Type: application/json" \
   -d '{"title": "Owner Updated Recipe"}'
+
+
+
+
+  eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI1IiwiZXhwIjoxNzk3ODA3MjIwLCJyb2xlIjoidXNlciJ9.FRuJQiYVJM9ZGqL8jobzkCSdMIa6q_Y7qjzFzKeQnzQ
+
+  curl -i -X PATCH http://localhost:5001/recipes/6 \
+  -H "Authorization: Bearer
+eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI1IiwiZXhwIjoxNzk3ODI1MDMzLCJyb2xlIjoiYWRtaW4ifQ.NYaL1Lr5myuIIFmRQT_2zaIu5Uv1wYOIyH-z2Kp5Vp4" \
+  -H "Content-Type: application/json" \
+  -d '{"title": "Update admin not mine"}'
+
+  curl -i -X DELETE http://localhost:5001/recipes/5 \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI1IiwiZXhwIjoxNzk3ODI1MDMzLCJyb2xlIjoiYWRtaW4ifQ.NYaL1Lr5myuIIFmRQT_2zaIu5Uv1wYOIyH-z2Kp5Vp4"\
+  -H "Content-Type: application/json" \
+  -d '{"title": "Should admin be allowed"}'
+
+
+cd recipe-box-api
+git status
+git add .
+git commit -m "Secure recipe API with auth, ownership, and admin checks"
+git push
